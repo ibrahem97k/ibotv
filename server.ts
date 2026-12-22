@@ -80,6 +80,7 @@ const sockets = new Map<string, ConnectedSocket>();
 const recentPendingDevices = new Map<string, { deviceCode: string; deviceLabel: string; deviceType: 'mobile' | 'tv' | 'desktop'; requestedName?: string; lastSeenAt: number }>();
 
 let sockSeq = 1;
+let channelsVersion = Date.now();
 const nextId = (prefix: string) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 
 function sanitizeText(raw: unknown, maxLen = 60): string {
@@ -210,7 +211,7 @@ async function fetchWithSafeRedirects(
       redirect: 'manual',
       signal: combinedSignal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (SmartTV; IB-TV-Player)',
+        'User-Agent': 'Mozilla/5.0 (SmartTV; IBO-IPTV4K-Player)',
         Accept: '*/*',
       },
     });
@@ -498,6 +499,7 @@ async function buildDeviceState(deviceCode: string): Promise<DeviceAuthState> {
       expiresAt: sub.expiresAt,
     },
     channels: activeChannels,
+    channelsVersion,
     serverTime: now,
   };
 }
@@ -582,15 +584,20 @@ function buildLiveStatsFromRows(subs: SubscriptionRecord[]): LiveVisitorStats {
 
 function sendWs(ws: WebSocket, msg: ServerWsMessage): void {
   if (ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(msg));
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // Ignore closed/broken socket during broadcast
+    }
   }
 }
 
 async function pushDeviceState(deviceCode: string): Promise<void> {
   try {
     const payload = await buildDeviceState(deviceCode);
+    const normalized = sanitizeDeviceCode(deviceCode);
     for (const sock of sockets.values()) {
-      if (sock.deviceCode === deviceCode) {
+      if (sock.deviceCode === normalized) {
         sendWs(sock.ws, { type: 'device:state', payload });
       }
     }
@@ -600,16 +607,46 @@ async function pushDeviceState(deviceCode: string): Promise<void> {
 }
 
 async function broadcastChannelsUpdated(): Promise<void> {
+  channelsVersion = Math.max(Date.now(), channelsVersion + 1);
+  if (sockets.size === 0) return;
   try {
-    const allChannels = (await listChannels()).filter((c) => c.active);
-    const subs = await listSubscriptions();
+    const hasAdmin = Array.from(sockets.values()).some((s) => s.isAdmin);
+    const [rawChannels, subs, rawSources, validHashes] = await Promise.all([
+      listChannels(),
+      listSubscriptions(),
+      hasAdmin ? listSources() : Promise.resolve([]),
+      hasAdmin ? listActiveAdminSessionHashes() : Promise.resolve(new Set<string>()),
+    ]);
+    const activeChannels = rawChannels.filter((c) => c.active);
     const subMap = new Map<string, SubscriptionRecord>();
-    for (const s of subs) subMap.set(s.deviceCode, s);
+    for (const s of subs) {
+      subMap.set(s.deviceCode.toUpperCase(), s);
+    }
+
+    const publicSources = hasAdmin
+      ? rawSources.map((src) => {
+          const count = rawChannels.filter((c) => c.sourceId === src.id).length;
+          return toPublicSourceRecord(src, count);
+        })
+      : [];
+
     for (const sock of sockets.values()) {
-      if (!sock.deviceCode) continue;
-      const sub = subMap.get(sock.deviceCode);
-      if (sub && getEffectiveStatus(sub) === 'active') {
-        sendWs(sock.ws, { type: 'channels:updated', channels: allChannels });
+      if (sock.deviceCode) {
+        const sub = subMap.get(sock.deviceCode.toUpperCase());
+        if (sub && getEffectiveStatus(sub) === 'active') {
+          sendWs(sock.ws, {
+            type: 'channels:updated',
+            channels: activeChannels,
+            version: channelsVersion,
+          });
+        }
+      }
+      if (sock.isAdmin && sock.adminTokenHash && validHashes.has(sock.adminTokenHash)) {
+        sendWs(sock.ws, {
+          type: 'admin:channels',
+          channels: rawChannels,
+          sources: publicSources,
+        });
       }
     }
   } catch (err) {
@@ -1299,8 +1336,8 @@ async function bootstrap(): Promise<void> {
       await insertSource(src);
       if (parsedChannels.length > 0) {
         await replaceChannelsForSource(src.id, 'forever', parsedChannels);
-        await broadcastChannelsUpdated();
       }
+      await broadcastChannelsUpdated();
       res.status(201).json({ addedCount: parsedChannels.length, source: toPublicSourceRecord(src, parsedChannels.length) });
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to save Forever profile';
@@ -1539,7 +1576,7 @@ async function bootstrap(): Promise<void> {
   }
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`IB TV server listening on http://localhost:${PORT}`);
+    console.log(`IBO IPTV4K server listening on http://localhost:${PORT}`);
   });
 }
 

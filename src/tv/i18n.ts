@@ -23,6 +23,15 @@ export interface TvTranslations {
   requestSent: string;
   instantReadyNote: string;
   connectionLost: string;
+  contactActivateTitle: string;
+  contactActivateDesc: string;
+  sendWhatsappBtn: string;
+  sendSmsBtn: string;
+  callNowBtn: string;
+  copyPhoneBtn: string;
+  phoneCopied: string;
+  channelsSyncedNotice: string;
+  supportFooterLabel: string;
   allCategories: string;
   searchChannels: string;
   liveBadge: string;
@@ -144,7 +153,7 @@ export interface TvTranslations {
 
 export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
   ckb: {
-    brand: 'IBO IPTV 4K',
+    brand: 'IBO IPTV4K',
     adminPortal: 'پانێڵی ئەدمین',
     backToTv: 'گەڕانەوە بۆ تیڤی',
     deviceCodeLabel: 'کۆدی ئامێرەکەت',
@@ -166,6 +175,15 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     requestSent: 'داواکارییەکەت نێردرا، چاوەڕێی چالاککردنی ئەدمین بە',
     instantReadyNote: 'چالاککردنی ڕاستەوخۆ · پێویست بە نوێکردنەوەی پەڕە ناکات',
     connectionLost: 'پەیوەندی پچڕا، هەوڵی بەستنەوە دەدرێت...',
+    contactActivateTitle: 'بۆ چالاککردنی ئامێرەکەت نامە بنێرە بۆ:',
+    contactActivateDesc: 'کۆدی ئامێرەکەت لەگەڵ نامەکە بە شێوەی خۆکار دەنێردرێت.',
+    sendWhatsappBtn: 'واتسئاپ',
+    sendSmsBtn: 'نامەی SMS',
+    callNowBtn: 'پەیوەندی',
+    copyPhoneBtn: 'کۆپی ژمارە',
+    phoneCopied: 'ژمارە کۆپی کرا',
+    channelsSyncedNotice: 'لیستی کەنالەکان ڕاستەوخۆ نوێکرایەوە',
+    supportFooterLabel: 'بۆ ئیشتراک و چالاککردن یان نوێکردنەوە نامە بنێرە بۆ:',
     allCategories: 'هەموویان',
     searchChannels: 'گەڕان بۆ کەنال...',
     liveBadge: 'ڕاستەوخۆ',
@@ -292,7 +310,7 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     },
   },
   en: {
-    brand: 'IBO IPTV 4K',
+    brand: 'IBO IPTV4K',
     adminPortal: 'Admin Panel',
     backToTv: 'Back to TV',
     deviceCodeLabel: 'Your Device Code',
@@ -314,6 +332,15 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     requestSent: 'Request sent — waiting for admin activation',
     instantReadyNote: 'Instant unlock · No refresh required',
     connectionLost: 'Connection lost, reconnecting...',
+    contactActivateTitle: 'Message this number to activate your device:',
+    contactActivateDesc: 'Your device code is attached automatically to the message.',
+    sendWhatsappBtn: 'WhatsApp',
+    sendSmsBtn: 'SMS',
+    callNowBtn: 'Call',
+    copyPhoneBtn: 'Copy Number',
+    phoneCopied: 'Number Copied',
+    channelsSyncedNotice: 'Channel list updated live',
+    supportFooterLabel: 'For subscription, activation, or renewal message:',
     allCategories: 'All',
     searchChannels: 'Search channels...',
     liveBadge: 'LIVE',

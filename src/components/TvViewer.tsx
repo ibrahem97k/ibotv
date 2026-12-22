@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, Globe, Search, ShieldCheck, Tv } from 'lucide-react';
+import { Clock, Globe, MessageCircle, MessageSquare, Phone, Search, ShieldCheck, Tv } from 'lucide-react';
 import type { ChannelCategory, DeviceAuthState, Language, TvChannel } from '../shared/tvTypes.ts';
 import { formatRemaining, formatShortDate, PLANS } from '../shared/tvTypes.ts';
 import type { TvTranslations } from '../tv/i18n.ts';
@@ -8,6 +8,8 @@ import { VideoPlayer } from './VideoPlayer.tsx';
 
 const POSTER_NEWS = '/src/assets/images/tv_channel_news_1797964019524.jpg';
 const POSTER_SPORTS = '/src/assets/images/tv_channel_sports_1797964019414.jpg';
+const ACTIVATION_PHONE_DISPLAY = '07701056497';
+const ACTIVATION_PHONE_INTL = '9647701056497';
 
 interface TvViewerProps {
   deviceState: DeviceAuthState;
@@ -17,6 +19,7 @@ interface TvViewerProps {
   onToggleLanguage: () => void;
   onOpenAdmin: () => void;
   onWatchingChange?: (channelName: string | null) => void;
+  channelsSyncNotice?: { count: number; at: number } | null;
 }
 
 const CATEGORIES: Array<'all' | ChannelCategory> = ['all', 'kurdish', 'news', 'sports', 'movies', 'kids', 'general'];
@@ -35,12 +38,29 @@ export function TvViewer({
   onToggleLanguage,
   onOpenAdmin,
   onWatchingChange,
+  channelsSyncNotice,
 }: TvViewerProps) {
   const [category, setCategory] = useState<'all' | ChannelCategory>('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(() => deviceState.channels[0]?.id ?? null);
+  const [showSyncToast, setShowSyncToast] = useState(false);
 
   const channels = deviceState.channels;
+
+  useEffect(() => {
+    if (!channelsSyncNotice) return;
+    setShowSyncToast(true);
+    const timer = window.setTimeout(() => setShowSyncToast(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [channelsSyncNotice]);
+
+  useEffect(() => {
+    if (selectedId && !channels.some((c) => c.id === selectedId)) {
+      setSelectedId(channels[0]?.id ?? null);
+    } else if (!selectedId && channels.length > 0) {
+      setSelectedId(channels[0].id);
+    }
+  }, [channels, selectedId]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return channels.filter((c) => {
@@ -134,6 +154,16 @@ export function TvViewer({
         </span>
         <span className="font-mono-tabular font-bold text-white shrink-0">{clock.timeStr}</span>
       </div>
+
+      {/* Live Channel Sync Toast */}
+      {showSyncToast && channelsSyncNotice && (
+        <div
+          role="status"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#112419]/95 border border-[#22C55E]/50 text-[#86EFAC] text-xs font-semibold shadow-lg backdrop-blur-md whitespace-nowrap"
+        >
+          {t.channelsSyncedNotice} · {channelsSyncNotice.count} {t.channelsCountLabel}
+        </div>
+      )}
 
       {/* Main Content Split: Player + Channel Browser */}
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 py-5 md:py-6 flex flex-col gap-6">
@@ -307,6 +337,53 @@ export function TvViewer({
           </section>
         )}
       </main>
+
+      {/* Subscription & Support Contact Footer */}
+      <footer className="mt-auto border-t border-white/10 bg-[#0E131A] px-4 md:px-8 py-4">
+        <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[#CBD5E1]">
+            <span className="font-display font-extrabold text-sm text-white">{t.brand}</span>
+            <span className="text-white/25">·</span>
+            <span>{t.supportFooterLabel}</span>
+            <span dir="ltr" className="font-mono-tabular font-bold text-[#4ADE80] text-sm select-all">
+              {ACTIVATION_PHONE_DISPLAY}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={`https://wa.me/${ACTIVATION_PHONE_INTL}?text=${encodeURIComponent(
+                language === 'ckb'
+                  ? `سڵاو، بۆ ئیشتراک/نوێکردنەوەی ${t.brand}\nکۆد: ${deviceState.deviceCode}`
+                  : `Hello, for ${t.brand} subscription/renewal\nCode: ${deviceState.deviceCode}`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="h-8 px-3 rounded-md bg-[#22C55E] hover:bg-[#16A34A] text-[#06210F] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>{t.sendWhatsappBtn}</span>
+            </a>
+            <a
+              href={`sms:${ACTIVATION_PHONE_DISPLAY}?body=${encodeURIComponent(
+                language === 'ckb'
+                  ? `سڵاو، بۆ ئیشتراک/نوێکردنەوەی ${t.brand} - کۆد: ${deviceState.deviceCode}`
+                  : `Hello, for ${t.brand} subscription/renewal - Code: ${deviceState.deviceCode}`
+              )}`}
+              className="h-8 px-3 rounded-md bg-[#D99B26] hover:bg-[#E5AA36] text-[#0B0F14] font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{t.sendSmsBtn}</span>
+            </a>
+            <a
+              href={`tel:${ACTIVATION_PHONE_DISPLAY}`}
+              className="h-8 px-3 rounded-md border border-white/15 hover:border-white/30 text-white font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>{t.callNowBtn}</span>
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

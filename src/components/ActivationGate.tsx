@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Copy, Check, Globe, ShieldCheck, Smartphone, Tv, Monitor, Clock } from 'lucide-react';
+import { Copy, Check, Globe, ShieldCheck, Smartphone, Tv, Monitor, Clock, MessageCircle, MessageSquare, Phone } from 'lucide-react';
 import type { Language, SubscriptionStatus } from '../shared/tvTypes.ts';
 import type { TvTranslations } from '../tv/i18n.ts';
 import type { LiveClockData } from '../tv/useLiveClock.ts';
 
 const CINEMA_HERO = '/src/assets/images/tv_hero_cinema_1797964018503.jpg';
+const ACTIVATION_PHONE_DISPLAY = '07701056497';
+const ACTIVATION_PHONE_INTL = '9647701056497';
 
 interface ActivationGateProps {
   t: TvTranslations;
@@ -36,12 +38,44 @@ export function ActivationGate({
   const [name, setName] = useState(initialName);
   const [selectedType, setSelectedType] = useState<'mobile' | 'tv' | 'desktop'>(deviceType);
   const [copied, setCopied] = useState(false);
+  const [phoneCopied, setPhoneCopied] = useState(false);
   const [sent, setSent] = useState(Boolean(initialName));
+
+  const deviceTypeLabelText =
+    selectedType === 'tv' ? t.deviceTv : selectedType === 'desktop' ? t.deviceDesktop : t.deviceMobile;
+  const activationMessage =
+    language === 'ckb'
+      ? [
+          `سڵاو، تکایە ئەم ئامێرەم بۆ چالاک بکە لە ${t.brand}:`,
+          `کۆد: ${deviceCode}`,
+          name.trim() ? `ناو: ${name.trim()}` : null,
+          `ئامێر: ${deviceTypeLabelText}`,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : [
+          `Hello, please activate my device on ${t.brand}:`,
+          `Code: ${deviceCode}`,
+          name.trim() ? `Name: ${name.trim()}` : null,
+          `Device: ${deviceTypeLabelText}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+  const encodedMsg = encodeURIComponent(activationMessage);
+  const whatsappUrl = `https://wa.me/${ACTIVATION_PHONE_INTL}?text=${encodedMsg}`;
+  const smsUrl = `sms:${ACTIVATION_PHONE_DISPLAY}?body=${encodedMsg}`;
+  const telUrl = `tel:${ACTIVATION_PHONE_DISPLAY}`;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(deviceCode).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleCopyPhone = () => {
+    navigator.clipboard?.writeText(ACTIVATION_PHONE_DISPLAY).catch(() => {});
+    setPhoneCopied(true);
+    window.setTimeout(() => setPhoneCopied(false), 1800);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -162,6 +196,62 @@ export function ActivationGate({
               {copied ? <Check className="w-3.5 h-3.5 text-[#34D399]" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? t.copied : t.copyCode}</span>
             </button>
+          </div>
+
+          {/* Direct Activation Contact Box */}
+          <div className="bg-[#0E1713]/85 border border-[#22C55E]/30 rounded-xl p-4 sm:p-5 space-y-3.5 text-center">
+            <div className="space-y-1">
+              <div className="text-xs sm:text-sm font-semibold text-[#E2E8F0]">
+                {t.contactActivateTitle}
+              </div>
+              <div
+                dir="ltr"
+                className="font-mono-tabular text-2xl sm:text-3xl font-extrabold tracking-wider text-[#4ADE80] select-all"
+              >
+                {ACTIVATION_PHONE_DISPLAY}
+              </div>
+              <div className="text-[11px] sm:text-xs text-[#94A3B8]">
+                {t.contactActivateDesc}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="h-10 px-3 rounded-lg bg-[#22C55E] hover:bg-[#16A34A] text-[#06210F] font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>{t.sendWhatsappBtn}</span>
+              </a>
+              <a
+                href={smsUrl}
+                className="h-10 px-3 rounded-lg bg-[#D99B26] hover:bg-[#E5AA36] text-[#0B0F14] font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <MessageSquare className="w-4 h-4 shrink-0" />
+                <span>{t.sendSmsBtn}</span>
+              </a>
+              <a
+                href={telUrl}
+                className="h-10 px-3 rounded-lg border border-white/15 hover:border-white/30 bg-white/6 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>{t.callNowBtn}</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleCopyPhone}
+                className="h-10 px-3 rounded-lg border border-white/15 hover:border-[#4ADE80]/50 bg-white/6 text-[#E2E8F0] font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                {phoneCopied ? (
+                  <Check className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{phoneCopied ? t.phoneCopied : t.copyPhoneBtn}</span>
+              </button>
+            </div>
           </div>
 
           {/* Customer Name & Device Type Request Form */}

@@ -140,6 +140,7 @@ export interface DeviceAuthState {
     expiresAt: number;
   };
   channels: TvChannel[];
+  channelsVersion?: number;
   serverTime: number;
 }
 
@@ -183,9 +184,10 @@ export function formatShortDate(ts: number): string {
 
 export type ServerWsMessage =
   | { type: 'device:state'; payload: DeviceAuthState }
-  | { type: 'channels:updated'; channels: TvChannel[] }
+  | { type: 'channels:updated'; channels: TvChannel[]; version?: number }
   | { type: 'admin:devices'; devices: LiveDeviceInfo[] }
   | { type: 'admin:subscriptions'; subscriptions: SubscriptionRecord[] }
+  | { type: 'admin:channels'; channels: TvChannel[]; sources: IptvSourceRecord[] }
   | { type: 'admin:stats'; stats: LiveVisitorStats }
   | { type: 'pong'; serverTime: number };
 

@@ -84,6 +84,7 @@ export default function App() {
           onToggleLanguage={toggleLanguage}
           onOpenAdmin={handleOpenAdmin}
           onWatchingChange={client.reportWatchingChannel}
+          channelsSyncNotice={client.channelsSyncNotice}
         />
       ) : (
         <ActivationGate

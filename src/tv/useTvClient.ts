@@ -87,9 +87,12 @@ export function useTvClient() {
   const [adminChannels, setAdminChannels] = useState<TvChannel[]>([]);
   const [adminSources, setAdminSources] = useState<IptvSourceRecord[]>([]);
   const [adminStats, setAdminStats] = useState<LiveVisitorStats>(EMPTY_STATS);
+  const [channelsSyncNotice, setChannelsSyncNotice] = useState<{ count: number; at: number } | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
+  const pingTimerRef = useRef<number | null>(null);
+  const lastChannelsVersionRef = useRef<number>(0);
   const adminTokenRef = useRef<string | null>(null);
   const adminAuthRef = useRef(false);
   const reqNameRef = useRef(requestedName);
@@ -181,20 +184,39 @@ export function useTvClient() {
       } else if (adminAuthRef.current) {
         sendAdminAuth();
       }
+      if (pingTimerRef.current) window.clearInterval(pingTimerRef.current);
+      pingTimerRef.current = window.setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'ping' }));
+        }
+      }, 25_000);
     };
 
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(evt.data as string) as ServerWsMessage;
         if (msg.type === 'device:state') {
+          const prevVer = lastChannelsVersionRef.current;
+          const nextVer = msg.payload.channelsVersion ?? 0;
+          if (msg.payload.authorized && prevVer > 0 && nextVer > prevVer) {
+            setChannelsSyncNotice({ count: msg.payload.channels.length, at: Date.now() });
+          }
+          if (nextVer > prevVer) lastChannelsVersionRef.current = nextVer;
           setDeviceState(msg.payload);
           setLoadingDevice(false);
         } else if (msg.type === 'channels:updated') {
-          setDeviceState((prev) => (prev ? { ...prev, channels: msg.channels } : prev));
+          if (msg.version && msg.version > lastChannelsVersionRef.current) {
+            lastChannelsVersionRef.current = msg.version;
+          }
+          setDeviceState((prev) => (prev ? { ...prev, channels: msg.channels, channelsVersion: msg.version ?? prev.channelsVersion } : prev));
+          setChannelsSyncNotice({ count: msg.channels.length, at: Date.now() });
         } else if (msg.type === 'admin:devices') {
           setAdminDevices(msg.devices);
         } else if (msg.type === 'admin:subscriptions') {
           setAdminSubscriptions(msg.subscriptions);
+        } else if (msg.type === 'admin:channels') {
+          setAdminChannels(msg.channels);
+          setAdminSources(msg.sources);
         } else if (msg.type === 'admin:stats') {
           setAdminStats(msg.stats);
         }
@@ -204,6 +226,10 @@ export function useTvClient() {
     };
 
     ws.onclose = () => {
+      if (pingTimerRef.current) {
+        window.clearInterval(pingTimerRef.current);
+        pingTimerRef.current = null;
+      }
       wsRef.current = null;
       setWsConnected(false);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
@@ -215,14 +241,26 @@ export function useTvClient() {
     };
   }, [sendRegister, sendAdminAuth]);
 
-  // Initial HTTP fetch + persistent cookie session check + WebSocket connection
-  useEffect(() => {
+  const syncDeviceFromHttp = useCallback(() => {
     fetch(`/api/device/${encodeURIComponent(deviceCode)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: DeviceAuthState | null) => {
-        if (d) setDeviceState(d);
+        if (!d) return;
+        const prevVer = lastChannelsVersionRef.current;
+        const nextVer = d.channelsVersion ?? 0;
+        if (d.authorized && prevVer > 0 && nextVer > prevVer) {
+          setChannelsSyncNotice({ count: d.channels.length, at: Date.now() });
+        }
+        if (nextVer > prevVer) lastChannelsVersionRef.current = nextVer;
+        setDeviceState(d);
       })
+      .catch(() => {})
       .finally(() => setLoadingDevice(false));
+  }, [deviceCode]);
+
+  // Initial HTTP fetch + persistent cookie session check + WebSocket connection
+  useEffect(() => {
+    syncDeviceFromHttp();
 
     fetch('/api/admin/status')
       .then((r) => (r.ok ? r.json() : null))
@@ -246,11 +284,28 @@ export function useTvClient() {
       .catch(() => {});
 
     connect();
+
+    const handleWake = () => {
+      if (document.visibilityState === 'visible') {
+        syncDeviceFromHttp();
+        connect();
+      }
+    };
+    const handleOnline = () => {
+      syncDeviceFromHttp();
+      connect();
+    };
+    document.addEventListener('visibilitychange', handleWake);
+    window.addEventListener('online', handleOnline);
+
     return () => {
+      document.removeEventListener('visibilitychange', handleWake);
+      window.removeEventListener('online', handleOnline);
+      if (pingTimerRef.current) window.clearInterval(pingTimerRef.current);
       if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
       wsRef.current?.close();
     };
-  }, [connect, deviceCode, refreshAdminOverview, sendAdminAuth]);
+  }, [connect, refreshAdminOverview, sendAdminAuth, syncDeviceFromHttp]);
 
   const setDeviceType = useCallback((kind: 'mobile' | 'tv' | 'desktop') => {
     setDeviceTypeState(kind);
@@ -362,6 +417,7 @@ export function useTvClient() {
     setDeviceType,
     submitDeviceRequest,
     reportWatchingChannel,
+    channelsSyncNotice,
     // Admin
     adminStatus,
     adminAuthenticated,
