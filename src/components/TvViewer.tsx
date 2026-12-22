@@ -143,11 +143,14 @@ export function TvViewer({
             {activeChannel ? (
               <VideoPlayer
                 channel={activeChannel}
+                channels={channels}
+                deviceCode={deviceState.deviceCode}
                 clock={clock}
                 t={t}
                 language={language}
                 onPrev={() => handleStepChannel(-1)}
                 onNext={() => handleStepChannel(1)}
+                onSelectChannel={(id) => setSelectedId(id)}
               />
             ) : (
               <div className="w-full aspect-video rounded-xl bg-[#131A22] border border-white/10 flex flex-col items-center justify-center gap-2 text-[#94A3B8]">

@@ -94,6 +94,9 @@ export interface TvTranslations {
   activeToggle: string;
   hiddenToggle: string;
   tvRemoteHint: string;
+  channelListOverlayTitle: string;
+  okListBtn: string;
+  closeOverlayHint: string;
   // Sources (M3U / Xtream / Forever)
   tabSources: string;
   sourceM3u: string;
@@ -229,7 +232,10 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     importM3uBtn: 'هاوردەکردنی کەنالەکان',
     activeToggle: 'چالاک',
     hiddenToggle: 'شاراوە',
-    tvRemoteHint: 'ئاڕاستەکان ↑↓←→ بۆ هەڵبژاردن · Enter بۆ لێدان · F بۆ پڕشاشە',
+    tvRemoteHint: 'OK بۆ لیستی کەنالەکان · ↑↓ یان CH± بۆ گۆڕینی یەک لەدوای یەک · F بۆ پڕشاشە',
+    channelListOverlayTitle: 'لیستی کەنالەکان',
+    okListBtn: 'کەنالەکان (OK)',
+    closeOverlayHint: 'OK بۆ لێدان · Back بۆ داخستن',
     tabSources: 'سەرچاوەکان (M3U / Xtream / Forever)',
     sourceM3u: 'M3U',
     sourceXtream: 'Xtream',
@@ -374,7 +380,10 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     importM3uBtn: 'Import Channels',
     activeToggle: 'Active',
     hiddenToggle: 'Hidden',
-    tvRemoteHint: 'Arrows ↑↓←→ to browse · Enter to watch · F for fullscreen',
+    tvRemoteHint: 'OK for channel list · ↑↓ or CH± to zap one by one · F for fullscreen',
+    channelListOverlayTitle: 'Channel List',
+    okListBtn: 'Channels (OK)',
+    closeOverlayHint: 'OK to watch · Back to close',
     tabSources: 'Sources (M3U / Xtream / Forever)',
     sourceM3u: 'M3U',
     sourceXtream: 'Xtream',

@@ -2,6 +2,7 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { Readable } from 'stream';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -191,34 +192,68 @@ function parseM3U(text: string): Array<{ id: string; name: string; streamUrl: st
   return results;
 }
 
-async function fetchExternalText(url: string, maxBytes = 4 * 1024 * 1024): Promise<string> {
-  if (!isSafeExternalHttpUrl(url)) {
-    throw new Error('Blocked or invalid server URL.');
-  }
-  const resp = await fetch(url, {
-    method: 'GET',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-    headers: { 'User-Agent': 'IB-TV-Portal/1.0' },
-  });
-  if (resp.status >= 300 && resp.status < 400) {
-    const loc = resp.headers.get('location');
-    if (!loc) throw new Error('Redirect missing location.');
-    const resolved = new URL(loc, url).toString();
-    if (!isSafeExternalHttpUrl(resolved)) {
-      throw new Error('Redirect target blocked.');
+async function fetchWithSafeRedirects(
+  startUrl: string,
+  timeoutMs = 15_000,
+  maxRedirects = 4,
+  signal?: AbortSignal,
+): Promise<{ response: Response; finalUrl: string }> {
+  let currentUrl = startUrl;
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    if (!isSafeExternalHttpUrl(currentUrl)) {
+      throw new Error('Blocked or invalid server URL.');
     }
-    const resp2 = await fetch(resolved, {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    const resp = await fetch(currentUrl, {
       method: 'GET',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
-      headers: { 'User-Agent': 'IB-TV-Portal/1.0' },
+      redirect: 'manual',
+      signal: combinedSignal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (SmartTV; IB-TV-Player)',
+        Accept: '*/*',
+      },
     });
-    if (!resp2.ok) throw new Error(`Remote server returned HTTP ${resp2.status}.`);
-    const text2 = await resp2.text();
-    if (text2.length > maxBytes) throw new Error('Playlist response is too large (max 4 MB).');
-    return text2;
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get('location');
+      if (!loc) throw new Error('Redirect missing location.');
+      // Release unused redirect response body
+      void resp.body?.cancel().catch(() => {});
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+    return { response: resp, finalUrl: currentUrl };
   }
+  throw new Error('Too many redirects.');
+}
+
+function rewriteM3u8Playlist(playlistText: string, baseUrl: string, proxyPrefix: string): string {
+  const wrapUrl = (rawTarget: string): string => {
+    try {
+      const resolved = new URL(rawTarget.trim(), baseUrl).toString();
+      if (!isSafeExternalHttpUrl(resolved)) return rawTarget;
+      return `${proxyPrefix}${encodeURIComponent(resolved)}`;
+    } catch {
+      return rawTarget;
+    }
+  };
+
+  return playlistText
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        // Rewrite URI="..." inside tags like EXT-X-KEY, EXT-X-MAP, EXT-X-MEDIA
+        return line.replace(/URI="([^"]+)"/gi, (_m, uri: string) => `URI="${wrapUrl(uri)}"`);
+      }
+      return wrapUrl(trimmed);
+    })
+    .join('\n');
+}
+
+async function fetchExternalText(url: string, maxBytes = 4 * 1024 * 1024): Promise<string> {
+  const { response: resp } = await fetchWithSafeRedirects(url, 10_000, 3);
   if (!resp.ok) {
     throw new Error(`Remote server returned HTTP ${resp.status}.`);
   }
@@ -658,6 +693,110 @@ async function bootstrap(): Promise<void> {
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to load device state';
       res.status(500).json({ error: msg });
+    }
+  });
+
+  // Authorized HLS & Media Stream Proxy (fixes HTTP mixed-content + CORS for Xtream/M3U channels)
+  app.get('/api/stream/proxy', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const deviceCode = sanitizeDeviceCode(req.query.code);
+
+    if (!isSafeExternalHttpUrl(rawUrl)) {
+      res.status(400).json({ error: 'Invalid or blocked stream URL.' });
+      return;
+    }
+
+    // Require either an active device subscription OR an authenticated admin cookie session
+    try {
+      let authorized = false;
+      if (deviceCode) {
+        const sub = await findSubscriptionByDeviceCode(deviceCode);
+        if (sub && getEffectiveStatus(sub) === 'active') {
+          authorized = true;
+        }
+      }
+      if (!authorized) {
+        const { token } = extractSessionToken(req);
+        const adminSess = await getValidSession(token);
+        if (adminSess) authorized = true;
+      }
+      if (!authorized) {
+        res.status(403).json({ error: 'Subscription required to access stream.' });
+        return;
+      }
+    } catch {
+      res.status(500).json({ error: 'Authorization check failed.' });
+      return;
+    }
+
+    const abortController = new AbortController();
+    req.on('close', () => abortController.abort());
+
+    try {
+      const { response: upstream, finalUrl } = await fetchWithSafeRedirects(rawUrl, 15_000, 4, abortController.signal);
+      if (!upstream.ok) {
+        void upstream.body?.cancel().catch(() => {});
+        res.status(502).json({ error: `Upstream stream returned HTTP ${upstream.status}.` });
+        return;
+      }
+
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      const lowerFinal = finalUrl.toLowerCase();
+      const looksLikeM3u8 =
+        contentType.includes('mpegurl') ||
+        lowerFinal.includes('.m3u8') ||
+        lowerFinal.includes('type=m3u');
+
+      // Block HTML/JS/CSS responses to prevent XSS via proxy
+      if (contentType.includes('text/html') || contentType.includes('javascript') || contentType.includes('text/css')) {
+        void upstream.body?.cancel().catch(() => {});
+        res.status(502).json({ error: 'Upstream did not return a media stream.' });
+        return;
+      }
+
+      if (looksLikeM3u8) {
+        const text = await upstream.text();
+        if (text.length > 2 * 1024 * 1024) {
+          res.status(502).json({ error: 'Playlist too large.' });
+          return;
+        }
+        const proxyPrefix = `/api/stream/proxy?code=${encodeURIComponent(deviceCode)}&url=`;
+        const rewritten = text.trimStart().startsWith('#EXTM3U')
+          ? rewriteM3u8Playlist(text, finalUrl, proxyPrefix)
+          : text;
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(200).send(rewritten);
+        return;
+      }
+
+      // Binary media segment (.ts, .m4s, .mp4, .aac, decryption keys)
+      const fallbackMime = lowerFinal.endsWith('.ts')
+        ? 'video/mp2t'
+        : lowerFinal.endsWith('.m4s') || lowerFinal.endsWith('.mp4')
+        ? 'video/mp4'
+        : 'application/octet-stream';
+      res.setHeader('Content-Type', contentType || fallbackMime);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200);
+
+      if (!upstream.body) {
+        res.end();
+        return;
+      }
+      const nodeStream = Readable.fromWeb(upstream.body as unknown as import('stream/web').ReadableStream);
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      res.on('close', () => {
+        nodeStream.destroy();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      if (!res.headersSent && !abortController.signal.aborted) {
+        res.status(502).json({ error: 'Stream unreachable.' });
+      }
     }
   });
 
