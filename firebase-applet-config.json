@@ -3,6 +3,7 @@
   "appId": "1:980398060044:web:1c2619aea5077d221b7429",
   "apiKey": "AIzaSyDAzEXgE8K3mOeS3o7gKk28vZ28R0LXp1Q",
   "authDomain": "hardy-elevator-vskhn.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-kurdgame-1c83ef15-0859-4718-bbde-cb75bc3e3ca4",
   "storageBucket": "hardy-elevator-vskhn.firebasestorage.app",
   "messagingSenderId": "980398060044",
   "measurementId": "",

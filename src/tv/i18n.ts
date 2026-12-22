@@ -144,7 +144,7 @@ export interface TvTranslations {
 
 export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
   ckb: {
-    brand: 'IB TV',
+    brand: 'IBO IPTV 4K',
     adminPortal: 'پانێڵی ئەدمین',
     backToTv: 'گەڕانەوە بۆ تیڤی',
     deviceCodeLabel: 'کۆدی ئامێرەکەت',
@@ -292,7 +292,7 @@ export const TV_TRANSLATIONS: Record<Language, TvTranslations> = {
     },
   },
   en: {
-    brand: 'IB TV',
+    brand: 'IBO IPTV 4K',
     adminPortal: 'Admin Panel',
     backToTv: 'Back to TV',
     deviceCodeLabel: 'Your Device Code',
