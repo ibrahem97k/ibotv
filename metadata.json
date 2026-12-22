@@ -1,0 +1,6 @@
+{
+  "name": "kurd game",
+  "description": "Online tactical battle royale game set in the sunlit Zagros highlands with real-time multiplayer, shrinking blue zone, weapons, and airdrops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
