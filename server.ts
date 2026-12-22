@@ -1490,28 +1490,37 @@ async function bootstrap(): Promise<void> {
     });
   });
 
-  // Periodic sweep: purge expired sessions & push live lock to newly expired devices
+  // Periodic sweep: check newly expired devices without hammering an idle database
   const lastKnownAuth = new Map<string, boolean>();
+  let lastPurgeAt = Date.now();
   setInterval(async () => {
+    if (sockets.size === 0) return;
     try {
-      await purgeExpiredSessions();
-      if (sockets.size === 0) return;
+      const now = Date.now();
+      if (now - lastPurgeAt > 15 * 60_000) {
+        lastPurgeAt = now;
+        await purgeExpiredSessions();
+      }
+      const subs = await listSubscriptions();
+      const subMap = new Map<string, SubscriptionRecord>();
+      for (const s of subs) subMap.set(s.deviceCode, s);
       let changed = false;
       for (const sock of sockets.values()) {
         if (!sock.deviceCode) continue;
-        const state = await buildDeviceState(sock.deviceCode);
+        const sub = subMap.get(sock.deviceCode);
+        const authorized = Boolean(sub && getEffectiveStatus(sub, now) === 'active');
         const prev = lastKnownAuth.get(sock.deviceCode);
-        if (prev === true && !state.authorized) {
-          sendWs(sock.ws, { type: 'device:state', payload: state });
+        if (prev === true && !authorized) {
+          sendWs(sock.ws, { type: 'device:state', payload: await buildDeviceState(sock.deviceCode) });
           changed = true;
         }
-        lastKnownAuth.set(sock.deviceCode, state.authorized);
+        lastKnownAuth.set(sock.deviceCode, authorized);
       }
       if (changed) await broadcastAdminUpdates();
     } catch {
       // Skip interval sweep on transient error (no tight retry loop)
     }
-  }, 30_000);
+  }, 60_000);
 
   // Mount Vite middleware in dev, static dist in prod
   const distDir = path.resolve(__dirname, 'dist');
